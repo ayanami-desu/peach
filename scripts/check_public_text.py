@@ -46,7 +46,8 @@ class Library:
     @classmethod
     def load(cls, ledger: Path) -> "Library":
         library = cls()
-        connection = sqlite3.connect(f"file:{ledger.as_posix()}?mode=ro", uri=True)
+        from peach.migrations import readonly_uri
+        connection = sqlite3.connect(readonly_uri(ledger), uri=True)
         try:
             rows = connection.execute("SELECT code FROM asset WHERE code<>'' UNION SELECT code FROM feed_item WHERE code<>''")
             library.codes = {code_key(*match.groups()) for (code,) in rows

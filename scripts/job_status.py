@@ -25,6 +25,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from peach.config import DATABASE_PATH, GENERATED_DIR, STATE_DIR
+from peach.migrations import readonly_uri
 from peach.media_sources import SCANNABLE_LOCATIONS
 from peach.review_csv import read_rows
 
@@ -45,7 +46,7 @@ ARTIFACTS = {
 
 
 def _readonly(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect("file:" + path.resolve().as_posix() + "?mode=ro", uri=True)
+    return sqlite3.connect(readonly_uri(path), uri=True)
 
 
 def _local(text: str) -> str:
