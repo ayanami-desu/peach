@@ -864,8 +864,21 @@ class BatchScriptTests(unittest.TestCase):
                          "取景是边车元数据，原图一个字节都不动")
 
     @unittest.skipUnless(opencv_available(), "缺 vision 依赖组")
+    def test_a_cover_in_a_unicode_directory_keeps_its_gradient(self):
+        """折痕判据读的是同一张图的列梯度，换到中文目录名不该改变它。"""
+        directory = self.root / "中文封面"
+        directory.mkdir()
+        cover = directory / "取景.jpg"
+        cover.write_bytes(self.before)
+        expected = jav_poster_crop.file_gradient(self.cover)()
+        self.assertIsNotNone(expected)
+        self.assertEqual(jav_poster_crop.file_gradient(cover)(), expected)
+
+    @unittest.skipUnless(opencv_available(), "缺 vision 依赖组")
     def test_a_centred_still_is_counted_in_its_own_bucket(self):
         """16:9 居中拼图是单独一档，批处理照样计数、写边车，不因为认不得这档停下。"""
+        self.root = self.root / "中文封面"
+        self.root.mkdir()
         still = self.root / "PASN-027.jpg"
         centred(1348, 758, 408, 940).save(still)
         self.assertEqual(self.run_script("--apply"), 0)
