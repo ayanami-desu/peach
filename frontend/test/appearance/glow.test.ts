@@ -1,7 +1,7 @@
 /* 光晕那一层的写入时机（`src/appearance/glow.ts`）。点选写什么由 `test/react/glow-picker.test.tsx` 走。 */
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { applyHomeGlow, paintHomeGlowNow, type GlowSettings } from '../../src/appearance/glow';
+import { applyHomeGlow, paintHomeGlowNow, wireHomeGlowIdle, type GlowSettings } from '../../src/appearance/glow';
 import { normalizeHomeGlow } from '../../src/appearance/home-glow';
 import { SETTINGS_KEY } from '../../src/appearance/settings';
 import { createSettingsStore } from '../../src/settings-store';
@@ -27,4 +27,45 @@ it('拖动时一帧只写一次，写的是那一帧时的值', () => {
   current.value.homeGlow.strength = 20; applyHomeGlow(current);
   expect(frames.length).toBe(1);
   vi.unstubAllGlobals();
+});
+
+const idle = () => document.documentElement.hasAttribute('data-home-glow-idle');
+
+it('首页静置六秒暂停漂移，操作后立即恢复', () => {
+  vi.useFakeTimers();
+  const abort = new AbortController();
+  try {
+    wireHomeGlowIdle(() => true, abort.signal);
+    expect(idle()).toBe(false);
+    vi.advanceTimersByTime(6000);
+    expect(idle()).toBe(true);
+    document.dispatchEvent(new Event('pointerdown'));
+    expect(idle()).toBe(false);
+    vi.advanceTimersByTime(6000);
+    expect(idle()).toBe(true);
+    document.dispatchEvent(new Event('keydown'));
+    expect(idle()).toBe(false);
+  } finally {
+    abort.abort();
+    vi.useRealTimers();
+  }
+});
+
+it('不在首页不挂静置标记，销毁时摘掉标记且不再计时', () => {
+  vi.useFakeTimers();
+  const abort = new AbortController();
+  try {
+    wireHomeGlowIdle(() => false, abort.signal);
+    vi.advanceTimersByTime(20_000);
+    expect(idle()).toBe(false);
+  } finally { vi.useRealTimers() }
+  vi.useFakeTimers();
+  const live = new AbortController();
+  try {
+    wireHomeGlowIdle(() => true, live.signal);
+    vi.advanceTimersByTime(6000);
+    expect(idle()).toBe(true);
+    live.abort();
+    expect(idle()).toBe(false);
+  } finally { vi.useRealTimers() }
 });

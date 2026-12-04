@@ -38,6 +38,27 @@ export function applyGlassFaces(store: GlowStore = appSettingsStore()): void {
   paintGlassFaces(document.documentElement, store.value.homeGlow);
 }
 
+/** 首页静置后停在当前光斑位置，滚动或操作时从原位置继续。 */
+export function wireHomeGlowIdle(isHome: () => boolean, signal: AbortSignal): () => void {
+  const root = document.documentElement;
+  const idleAttribute = 'data-home-glow-idle';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const resume = () => {
+    clearTimeout(timer);
+    root.removeAttribute(idleAttribute);
+    if (isHome()) timer = setTimeout(() => root.setAttribute(idleAttribute, ''), 6000);
+  };
+  for (const event of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
+    document.addEventListener(event, resume, { capture: true, passive: true, signal });
+  }
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    root.removeAttribute(idleAttribute);
+  }, { once: true });
+  resume();
+  return resume;
+}
+
 export function applyAccent(store: GlowStore = appSettingsStore()): void {
   document.documentElement.dataset.accent = store.value.accent;
 }
