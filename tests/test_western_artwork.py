@@ -76,6 +76,25 @@ class WesternSourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '未取得'):
             artwork.official_scene(error, 'tushy', 'Lena Anderson', '2019-08-14')
 
+    def test_malformed_identity_fields_are_failures_not_missing_scenes(self):
+        malformed = ({}, {'searchVideos': None}, {'searchVideos': {}},
+                     {'searchVideos': {'edges': None}}, {'searchVideos': {'edges': [None]}},
+                     {'searchVideos': {'edges': [{'node': {'slug': 'cam-to-me'}}]}},
+                     {'searchVideos': {'edges': [{'node': {**node(), 'models': None}}]}},
+                     {'searchVideos': {'edges': [{'node': {**node(), 'releaseDate': 'invalid'}}]}})
+        for data in malformed:
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, '官方封面未取得'):
+                artwork.official_scene(lambda *args, data=data: HttpResponse(
+                    200, {}, json.dumps({'data': data}).encode()), 'tushy', 'Lena Anderson', '2019-08-14')
+
+    def test_a_detail_that_lost_its_identity_is_a_failure(self):
+        for detail in ({'slug': 'cam-to-me'}, {**node(), 'models': None}):
+            with self.subTest(detail=detail), self.assertRaisesRegex(ValueError, '官方封面未取得'):
+                artwork.official_scene(self.http([node()], detail), 'tushy', 'Lena Anderson', '2019-08-14')
+
+    def test_a_valid_empty_search_is_still_a_missing_scene(self):
+        self.assertIsNone(artwork.official_scene(self.http([]), 'tushy', 'Lena Anderson', '2019-08-14'))
+
     def test_main_portraits_exclude_related_people_and_user_uploads(self):
         page = b'<h1 id="babename">Melody Marks</h1><div id="profbox2"><a class="img" href="/pics/Melody.jpg"></a><a class="img" href="https://other.com/a.jpg"></a></div><div class="useruploads2"><a class="img" href="/pics/unverified.jpg"></a></div>'
         calls = []

@@ -23,7 +23,7 @@ searchVideos(input:{query:$query,site:$site,first:$first}){edges{node{
 title slug releaseDate models{name} }}}}'''
 SCENE_QUERY = '''query PeachScene($videoSlug:String,$site:Site){
 findOneVideo(input:{slug:$videoSlug,site:$site}){
-title releaseDate models{name} images{poster{src width}}}}'''
+slug title releaseDate models{name} images{poster{src width}}}}'''
 
 
 def artwork_key(asset_id: int, code: str | None) -> str:
@@ -172,21 +172,49 @@ def _graphql(http: HttpTransport, site: str, query: str, variables: dict) -> dic
     return data['data']
 
 
+def _validate_scene_node(node) -> None:
+    """身份字段不完整是接口失败，不能作为没有作品的证据。"""
+    if (not isinstance(node, dict)
+            or any(not isinstance(node.get(key), str) or not node[key].strip()
+                   for key in ('title', 'slug', 'releaseDate'))
+            or not isinstance(node.get('models'), list)
+            or any(not isinstance(model, dict) or not isinstance(model.get('name'), str)
+                   or not model['name'].strip() for model in node['models'])):
+        raise ValueError('官方封面未取得：接口返回的作品身份不完整')
+    try:
+        date.fromisoformat(node['releaseDate'].split('T')[0])
+    except ValueError as error:
+        raise ValueError('官方封面未取得：接口返回的发行日期无效') from error
+
+
+def _search_nodes(search: dict) -> list[dict]:
+    """只有显式的 edges 空列表才说明这一问没有结果。"""
+    connection = search.get('searchVideos')
+    if not isinstance(connection, dict) or not isinstance(connection.get('edges'), list):
+        raise ValueError('官方封面未取得：搜索响应不完整')
+    nodes = []
+    for edge in connection['edges']:
+        node = edge.get('node') if isinstance(edge, dict) else None
+        _validate_scene_node(node)
+        nodes.append(node)
+    return nodes
+
+
 def official_scene(http: HttpTransport, site: str, performer: str, released: str) -> dict | None:
     """搜索不是身份判定：名字与发行日期同时精确匹配，唯一结果才取详情。"""
     date.fromisoformat(released)
     search = _graphql(http, site, SEARCH_QUERY, {'query': performer, 'first': 30})
-    edges = (search.get('searchVideos') or {}).get('edges') or []
+    nodes = _search_nodes(search)
     def matches(node):
         return (str(node.get('releaseDate') or '').split('T')[0] == released
                 and _name(performer) in {_name(m.get('name', '')) for m in node.get('models') or []})
-    hits = {(edge.get('node') or {}).get('slug'): edge['node'] for edge in edges
-            if isinstance(edge.get('node'), dict) and edge['node'].get('slug') and matches(edge['node'])}
+    hits = {node['slug']: node for node in nodes if matches(node)}
     if len(hits) != 1:
         return None
     slug = next(iter(hits))
     scene = _graphql(http, site, SCENE_QUERY, {'videoSlug': slug}).get('findOneVideo')
-    if not isinstance(scene, dict) or not matches(scene):
+    _validate_scene_node(scene)
+    if scene['slug'] != slug or not matches(scene):
         return None
     images = [image for image in (scene.get('images') or {}).get('poster') or []
               if public_https_url(str(image.get('src') or ''))
